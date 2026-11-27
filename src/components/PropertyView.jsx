@@ -4,7 +4,9 @@ import {
   coverageRatioPartsOf,
   landAreaPartsOf,
   landNumbersOf,
+  manYen,
   pdfFileNameOf,
+  purchaseUnitPrices,
   photosOf,
   rentRollTotals,
   ROAD_DIRECTIONS,
@@ -31,6 +33,7 @@ function Row({ label, value, bold, big }) {
 
 export default function PropertyView({ property, onBack, onEdit, onConfirmIntake, confirming }) {
   const p = property;
+  const unitPrices = purchaseUnitPrices(p);
   const totals = rentRollTotals(p.rentRoll || []);
   const y = surfaceYield(totals.annual, p.price);
   // 想定レントロール：全行が空欄・0（面積・賃料・共益費・保証金がすべて0、部屋Noも空）の場合は
@@ -309,6 +312,8 @@ export default function PropertyView({ property, onBack, onEdit, onConfirmIntake
           <h3>社内用メモ（印刷・PDF出力には反映されません）</h3>
           <Row label="ルート" value={p.route} />
           <Row label="仕入れ値" value={p.purchasePrice} />
+          <Row label="坪単価" value={manYen(unitPrices.perTsubo)} />
+          <Row label="一種単価" value={manYen(unitPrices.isshu)} />
           <Row label="取引条件" value={p.dealTerms} />
           <Row label="その他備考" value={p.otherNotes} />
           {otherAttachments.length > 0 && (

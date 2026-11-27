@@ -280,3 +280,59 @@ export function photosOf(property) {
     .filter((ph) => ph && byId.has(ph.id))
     .map((ph) => ({ id: ph.id, caption: String(ph.caption || ""), attachment: byId.get(ph.id) }));
 }
+
+// ---- 仕入れ値からの坪単価・一種単価 ----
+// 「11億円」「4,700万円（税込）」「金500,000,000円」「70,000万円（坪単価159.09万円）」などの
+// 表記から、先頭の金額を円単位の数値で取り出す。読めなければ null。
+export function parseYen(text) {
+  const s = String(text || "")
+    .normalize("NFKC")
+    .replace(/,/g, "")
+    .replace(/\s/g, "");
+  // 「1億4600万円」「11億円」「4700万円」
+  const m = s.match(/(\d+(?:\.\d+)?)億(?:(\d+(?:\.\d+)?)万)?|(\d+(?:\.\d+)?)万|(\d+(?:\.\d+)?)円/);
+  if (!m) return null;
+  if (m[1]) return parseFloat(m[1]) * 1e8 + (m[2] ? parseFloat(m[2]) * 1e4 : 0);
+  if (m[3]) return parseFloat(m[3]) * 1e4;
+  if (m[4]) return parseFloat(m[4]);
+  return null;
+}
+
+// 面積の表記（「222.87㎡（67.41坪）」「約2,000㎡」「440.00坪」）から坪数を取り出す。
+// 坪の記載があればそれを、無ければ㎡×0.3025で換算する。
+export function parseTsubo(text) {
+  const s = String(text || "")
+    .normalize("NFKC")
+    .replace(/,/g, "");
+  const t = s.match(/(\d+(?:\.\d+)?)坪/);
+  if (t) return parseFloat(t[1]);
+  const m = s.match(/(\d+(?:\.\d+)?)\s*(?:㎡|m2|平米|m²)/);
+  if (m) return parseFloat(m[1]) * 0.3025;
+  return null;
+}
+
+// 容積率の表記（「300％」「242.40％（加重平均）」）から割合（3.0 等）を取り出す。
+export function parseRatio(text) {
+  const m = String(text || "")
+    .normalize("NFKC")
+    .match(/(\d+(?:\.\d+)?)\s*%/);
+  return m ? parseFloat(m[1]) / 100 : null;
+}
+
+// 仕入れ値から坪単価（÷土地坪数）と一種単価（÷土地坪数×容積率）を計算する。
+// 土地面積は実測を優先し、無ければ公簿を使う。計算できない値は null。
+export function purchaseUnitPrices(property) {
+  const yen = parseYen(property?.purchasePrice);
+  const { landAreaPublic, landAreaSurveyed } = landAreaPartsOf(property);
+  const tsubo = parseTsubo(landAreaSurveyed) ?? parseTsubo(landAreaPublic);
+  const ratio = parseRatio(property?.floorAreaRatio) ?? parseRatio(coverageRatioPartsOf(property).floorAreaRatio);
+  const perTsubo = yen && tsubo ? yen / tsubo : null;
+  const isshu = yen && tsubo && ratio ? yen / (tsubo * ratio) : null;
+  return { yen, tsubo, ratio, perTsubo, isshu };
+}
+
+// 「159.09万円」のように万円単位・小数2桁で表示する
+export function manYen(v) {
+  if (v === null || v === undefined || !Number.isFinite(v)) return "";
+  return (v / 1e4).toLocaleString("ja-JP", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "万円";
+}

@@ -236,6 +236,11 @@ function registerRow_(row, existing) {
     };
   }
 
+  // メールに書かれた価格は「売買価格」ではなく社内用の「仕入れ値」に入れる
+  // （売買価格は確認後に自分で決めて入れる運用）
+  if (property.price && !property.purchasePrice) property.purchasePrice = property.price;
+  delete property.price;
+
   // 取込の印（アプリ側で「要確認」一覧に出す）と、重複防止キーを必ず付ける
   property.intakeStatus = "pending";
   property.source = Object.assign({}, property.source || {}, {
@@ -299,4 +304,22 @@ function registerRow_(row, existing) {
 
 function gmailUrl_(messageId) {
   return messageId ? "https://mail.google.com/mail/u/0/#all/" + messageId : "";
+}
+
+/**
+ * 一度だけ実行: これまでにメールから取り込んだ物件の「価格」を「仕入れ値」に移す。
+ * 仕入れ値が空で価格が入っている取込物件だけが対象（手入力の物件は触らない）。
+ */
+function migrateIntakePriceToPurchase() {
+  const list = api_("get", { action: "list" }).properties || [];
+  let moved = 0;
+  list
+    .filter((s) => s.intakeStatus)
+    .forEach((s) => {
+      const p = api_("get", { action: "get", id: s.id }).property;
+      if (!p || !p.source || !p.price || p.purchasePrice) return;
+      api_("post", { action: "update", id: p.id }, { purchasePrice: p.price, price: "", expectedVersion: p.version });
+      moved++;
+    });
+  Logger.log("仕入れ値に移した物件: " + moved + " 件");
 }

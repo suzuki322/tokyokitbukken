@@ -540,3 +540,5 @@ textarea { resize: vertical; min-height: 60px; }
 .intake-actions a.btn { text-decoration: none; }
 .intake-hint { margin-top: 8px; font-size: 12px; color: var(--muted); }
 .intake-confirm-toggle { display: flex; align-items: center; gap: 6px; margin: -4px 0 14px; font-size: 13px; }
+input.computed { background: #f3f5f9; color: var(--navy); font-weight: 600; }
+.computed-note { padding: 0 14px 10px; font-size: 12px; color: var(--muted); }

@@ -59,7 +59,7 @@ api.php に intakeStatus = "pending"（要確認）で新規登録 ＋ 元メー
 | buildingCoverage / floorAreaRatio | `80％` / `400％` |
 | fireProtection | `防火地域` `準防火地域` `22条区域` `指定なし` |
 | buildings | `[{ "structure": "鉄筋コンクリート造 陸屋根 4階建", "buildingUse": "店舗・事務所", "totalFloorArea": "300.00㎡（90.75坪）", "builtDate": "1990年1月" }]` |
-| price | 価格 |
+| purchasePrice | メールに書かれた価格（社内用の「仕入れ値」に入れる。売買価格 price には入れない） |
 | annualIncome | 年間収益（満室想定・現況など区別を括弧で） |
 | status | 現況（例：`満室稼働中`、`10戸中8戸稼働中`） |
 | handover | 引渡（例：`相談`） |

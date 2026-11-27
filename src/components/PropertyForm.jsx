@@ -10,7 +10,9 @@ import {
   emptyUnitRow,
   landAreaPartsOf,
   landNumbersOf,
+  manYen,
   MAX_PHOTOS,
+  purchaseUnitPrices,
   photosOf,
   ROAD_DIRECTIONS,
   roadPartsOf,
@@ -275,6 +277,7 @@ export default function PropertyForm({ initial, saving, error, onSave, onCancel 
   };
 
   const set = (key) => (e) => setData({ ...data, [key]: e.target.value });
+  const unitPrices = purchaseUnitPrices(data);
 
   const setRoad = (key) => (e) =>
     setData({ ...data, roads: { ...data.roads, [key]: e.target.value } });
@@ -731,6 +734,31 @@ export default function PropertyForm({ initial, saving, error, onSave, onCancel 
           <Field label="仕入れ値">
             <input value={data.purchasePrice} onChange={set("purchasePrice")} placeholder="例：金500,000,000円" />
           </Field>
+          <Field label="坪単価（自動計算）">
+            <input
+              value={unitPrices.perTsubo ? manYen(unitPrices.perTsubo) : ""}
+              readOnly
+              className="computed"
+              placeholder={unitPrices.yen ? "土地面積を入れると計算します" : "仕入れ値を入れると計算します"}
+            />
+          </Field>
+          <Field label="一種単価（自動計算）">
+            <input
+              value={unitPrices.isshu ? manYen(unitPrices.isshu) : ""}
+              readOnly
+              className="computed"
+              placeholder={
+                !unitPrices.yen
+                  ? "仕入れ値を入れると計算します"
+                  : !unitPrices.tsubo
+                    ? "土地面積を入れると計算します"
+                    : "容積率を入れると計算します"
+              }
+            />
+          </Field>
+        </div>
+        <div className="computed-note">
+          坪単価＝仕入れ値÷土地坪数、一種単価＝仕入れ値÷（土地坪数×容積率）。土地面積は実測を優先し、無ければ公簿で計算します。
         </div>
         <div className="form-grid wide" style={{ paddingTop: 0 }}>
           <Field label="取引条件">
