@@ -5,6 +5,7 @@ import {
   buildingsOf,
   coverageRatioPartsOf,
   emptyBuilding,
+  emptyProperty,
   emptyRentRow,
   emptyUnitRow,
   landAreaPartsOf,
@@ -88,6 +89,8 @@ export default function PropertyForm({ initial, saving, error, onSave, onCancel 
   }, [error]);
 
   const [data, setData] = useState(() => ({
+    // メール取込などで一部の項目しか無い物件でも表示できるよう、空の初期値を下敷きにする
+    ...emptyProperty(),
     ...initial,
     landNumbers: landNumbersOf(initial),
     ...accessPartsOf(initial),

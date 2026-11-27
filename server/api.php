@@ -141,10 +141,16 @@ if ($method === "GET" && $action === "downloadAttachment") {
                         respond(404, ["error" => "ファイルが見つかりません。"]);
                     }
                     header("Content-Type: " . ($a["mimeType"] ?: "application/octet-stream"));
+                    // 日本語ファイル名は RFC 5987 形式（filename*=UTF-8''...）で渡す。
+                    // filename="..." に %E3%81... をそのまま入れると、ブラウザがその文字列を
+                    // そのままファイル名として表示・保存してしまい文字化けに見えるため。
+                    $origName = (string) ($a["originalName"] ?? $a["filename"]);
+                    $asciiName = preg_match('/^[\x20-\x7E]+$/', $origName) && strpbrk($origName, "\"\\") === false
+                        ? $origName
+                        : "attachment." . pathinfo($a["filename"], PATHINFO_EXTENSION);
                     header(
-                        "Content-Disposition: inline; filename=\"" .
-                            rawurlencode($a["originalName"] ?? $a["filename"]) .
-                            "\""
+                        "Content-Disposition: inline; filename=\"" . $asciiName . "\"; " .
+                            "filename*=UTF-8''" . rawurlencode($origName)
                     );
                     header("Content-Length: " . filesize($path));
                     readfile($path);
