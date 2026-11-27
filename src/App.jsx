@@ -83,6 +83,28 @@ export default function App() {
     }
   };
 
+  // メール自動取込の物件を「確認済み（本登録）」にする
+  const [confirming, setConfirming] = useState(false);
+  const handleConfirmIntake = async () => {
+    if (!current) return;
+    setConfirming(true);
+    setError("");
+    try {
+      const res = await updateProperty(current.id, { intakeStatus: "confirmed" }, current.version);
+      setLoaded({ view, data: res.property });
+      setBanner("本登録しました");
+      setTimeout(() => setBanner(""), 3000);
+    } catch (e) {
+      setError(
+        e.status === 409
+          ? "他の変更と競合しました。一覧に戻って読み込み直してください。"
+          : e.message
+      );
+    } finally {
+      setConfirming(false);
+    }
+  };
+
   const handleDelete = async (p) => {
     if (!window.confirm(`「${p.name || "この物件"}」を削除します。よろしいですか？`)) return;
     try {
@@ -103,7 +125,7 @@ export default function App() {
       </div>
 
       {banner && <div className="banner success">{banner}</div>}
-      {error && view.name === "list" && <div className="banner error">{error}</div>}
+      {error && (view.name === "list" || view.name === "view") && <div className="banner error">{error}</div>}
 
       {view.name === "list" && (
         <PropertyList
@@ -132,6 +154,8 @@ export default function App() {
           property={current}
           onBack={goList}
           onEdit={() => setView({ name: "edit", id: view.id })}
+          onConfirmIntake={handleConfirmIntake}
+          confirming={confirming}
         />
       )}
     </div>

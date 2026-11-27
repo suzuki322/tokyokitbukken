@@ -16,6 +16,7 @@ import {
 import { attachmentUrl } from "../api";
 import tokyokitLogo from "../assets/tokyokit-logo.png";
 import LocationMap from "./LocationMap";
+import IntakeSourceBox from "./IntakeSourceBox";
 
 function Row({ label, value, bold, big }) {
   return (
@@ -28,7 +29,7 @@ function Row({ label, value, bold, big }) {
   );
 }
 
-export default function PropertyView({ property, onBack, onEdit }) {
+export default function PropertyView({ property, onBack, onEdit, onConfirmIntake, confirming }) {
   const p = property;
   const totals = rentRollTotals(p.rentRoll || []);
   const y = surfaceYield(totals.annual, p.price);
@@ -118,6 +119,8 @@ export default function PropertyView({ property, onBack, onEdit }) {
         </button>
       </div>
 
+      <IntakeSourceBox property={p} onConfirm={onConfirmIntake} confirming={confirming} />
+
       <div className="sheet">
         {/* 印刷時は table の tfoot（ページごとに繰り返される）に帯を入れ、全ページの最下部に帯を出す */}
         <table className="sheet-frame">
@@ -136,7 +139,7 @@ export default function PropertyView({ property, onBack, onEdit }) {
           <Row label="所在（地番）" value={landNumbersOf(p).filter(Boolean).join("、")} />
           <Row label="住居表示" value={p.residentialAddress} />
           <Row label="交通" value={p.access} />
-          <Row label="地目／土地権利" value={`${p.landUse}／${p.landRight}`} />
+          <Row label="地目／土地権利" value={[p.landUse, p.landRight].filter(Boolean).join("／")} />
           <Row label="地積（公簿）" value={landAreaParts.landAreaPublic} />
           <Row label="地積（実測）" value={landAreaParts.landAreaSurveyed} />
           <Row label="道路" value={roadSummary} />

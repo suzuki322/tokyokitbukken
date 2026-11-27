@@ -13,6 +13,9 @@
  *   POST ?action=update&id=...       -> 更新（body: 物件データ + expectedVersion）
  *   POST ?action=delete&id=...       -> 削除（body: expectedVersion）
  *
+ * メール自動取込: create の body に source.key があり、同じ key の物件が既にあれば
+ * 新規作成せず既存の物件を返す（duplicate: true）。詳しくは docs/mail-intake.md。
+ *
  * 楽観ロック: 各物件は version を持ち、update/delete 時に expectedVersion と
  * 一致しない場合は HTTP 409 を返す（先に保存した側が勝つ）。
  */
@@ -95,6 +98,12 @@ function summarize(array $p): array {
         "residentialAddress" => $p["residentialAddress"] ?? "",
         "price" => $p["price"] ?? "",
         "status" => $p["status"] ?? "",
+        "propertyType" => $p["propertyType"] ?? "",
+        // メール自動取込: "pending"（要確認）／"confirmed"（確認済み）／""（手入力）
+        "intakeStatus" => $p["intakeStatus"] ?? "",
+        "sourceFrom" => $p["source"]["fromName"] ?? ($p["source"]["from"] ?? ""),
+        "sourceReceivedAt" => $p["source"]["receivedAt"] ?? null,
+        "createdAt" => $p["createdAt"] ?? null,
         "updatedAt" => $p["updatedAt"] ?? null,
     ];
 }
@@ -154,6 +163,17 @@ if ($method === "POST" && !is_array($input)) {
 }
 
 if ($method === "POST" && $action === "create") {
+    // メール自動取込の重複防止: 同じ source.key（GmailメッセージID＋連番）の物件が
+    // 既にあれば新規作成せず、既存の物件を返す（取込スクリプトの再実行対策）。
+    $sourceKey = $input["source"]["key"] ?? "";
+    if ($sourceKey !== "") {
+        foreach ($store["properties"] as $p) {
+            if (($p["source"]["key"] ?? "") === $sourceKey) {
+                respond(200, ["property" => $p, "duplicate" => true]);
+            }
+        }
+    }
+
     $now = date(DATE_ATOM);
     $property = $input;
     $property["id"] = bin2hex(random_bytes(8));

@@ -17,6 +17,7 @@ import {
 import { uploadAttachment, deleteAttachment, attachmentUrl, updateProperty } from "../api";
 import { resizeImageToJpeg } from "../imageResize";
 import StationInput from "./StationInput";
+import IntakeSourceBox from "./IntakeSourceBox";
 
 // 不動産登記規則上の地目区分（全23種）。実務でよく使うものを先頭に配置。
 const LAND_USE_OPTIONS = [
@@ -329,6 +330,10 @@ export default function PropertyForm({ initial, saving, error, onSave, onCancel 
   const addUnit = () => setData({ ...data, units: [...units, emptyUnitRow()] });
   const removeUnit = (idx) => setData({ ...data, units: units.filter((_, i) => i !== idx) });
 
+  // メール自動取込で「要確認」の物件は、保存と同時に本登録（確認済み）にするか選べる
+  const wasPending = initial?.intakeStatus === "pending";
+  const [confirmOnSave, setConfirmOnSave] = useState(true);
+
   const submit = (e) => {
     e.preventDefault();
     const landNumbers = data.landNumbers.map((s) => s.trim()).filter(Boolean);
@@ -347,6 +352,7 @@ export default function PropertyForm({ initial, saving, error, onSave, onCancel 
         access,
         photos,
         otherFiles,
+        ...(wasPending ? { intakeStatus: confirmOnSave ? "confirmed" : "pending" } : {}),
       },
       version
     );
@@ -360,6 +366,14 @@ export default function PropertyForm({ initial, saving, error, onSave, onCancel 
         </div>
       )}
 
+      <IntakeSourceBox property={initial} />
+      {wasPending && (
+        <label className="intake-confirm-toggle">
+          <input type="checkbox" checked={confirmOnSave} onChange={(e) => setConfirmOnSave(e.target.checked)} />
+          保存と同時に「確認済み（本登録）」にする
+        </label>
+      )}
+
       <div className="form-section">
         <h2>１．物件基本情報</h2>
         <div className="form-grid">
@@ -368,6 +382,11 @@ export default function PropertyForm({ initial, saving, error, onSave, onCancel 
           </Field>
           <Field label="物件種別">
             <select value={data.propertyType} onChange={set("propertyType")}>
+              {/* メール取込などで一覧にない種別（例：一棟アパート）が入っている場合もそのまま表示する */}
+              {data.propertyType &&
+                !["新築ビル", "中古ビル", "戸建て", "区分マンション", "新築マンション", "中古マンション", "土地"].includes(
+                  data.propertyType
+                ) && <option value={data.propertyType}>{data.propertyType}</option>}
               <option value="新築ビル">新築ビル</option>
               <option value="中古ビル">中古ビル</option>
               <option value="戸建て">戸建て</option>
