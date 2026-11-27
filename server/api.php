@@ -305,12 +305,46 @@ if ($method === "POST" && $action === "uploadAttachment") {
             $attachments[] = [
                 "id" => $attachmentId,
                 "filename" => $storedName,
-                "originalName" => $file["name"],
+                // GAS（UrlFetchApp）からのアップロードは multipart のファイル名の日本語が「?」に
+                // 化けるため、別フィールド originalName が送られてきたらそちらを優先する
+                "originalName" => (isset($_POST["originalName"]) && $_POST["originalName"] !== "")
+                    ? (string) $_POST["originalName"]
+                    : $file["name"],
                 "mimeType" => $mimeTypes[$ext] ?? "application/octet-stream",
                 "size" => $file["size"],
                 "uploadedAt" => date(DATE_ATOM),
             ];
             $p["attachments"] = $attachments;
+            $p["version"] = (int) $p["version"] + 1;
+            $p["updatedAt"] = date(DATE_ATOM);
+            $store["properties"][$i] = $p;
+            saveStore($dataFile, $store);
+            respond(200, ["property" => $p]);
+        }
+    }
+    respond(404, ["error" => "指定の物件が見つかりません。"]);
+}
+
+// 添付ファイルの表示名だけを変更する（GAS取込で化けたファイル名の修復用）
+if ($method === "POST" && $action === "renameAttachment") {
+    $id = $_GET["id"] ?? "";
+    $attachmentId = $_GET["attachmentId"] ?? "";
+    $newName = trim((string) ($input["originalName"] ?? ""));
+    if ($newName === "") {
+        respond(400, ["error" => "originalName が空です。"]);
+    }
+    foreach ($store["properties"] as $i => $p) {
+        if ($p["id"] === $id) {
+            $found = false;
+            foreach (($p["attachments"] ?? []) as $k => $a) {
+                if ($a["id"] === $attachmentId) {
+                    $p["attachments"][$k]["originalName"] = $newName;
+                    $found = true;
+                }
+            }
+            if (!$found) {
+                respond(404, ["error" => "ファイルが見つかりません。"]);
+            }
             $p["version"] = (int) $p["version"] + 1;
             $p["updatedAt"] = date(DATE_ATOM);
             $store["properties"][$i] = $p;

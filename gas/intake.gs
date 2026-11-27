@@ -102,8 +102,9 @@ function api_(method, params, body) {
   };
   if (body !== undefined) {
     if (body && typeof body.getBytes === "function") {
-      // ファイル（Blob）は multipart/form-data で送る
-      options.payload = { file: body };
+      // ファイル（Blob）は multipart/form-data で送る。日本語のファイル名は multipart の
+      // filename では「?」に化けるため、originalName フィールドでも送る
+      options.payload = { file: body, originalName: body.getName() };
     } else {
       options.contentType = "application/json";
       options.payload = JSON.stringify(body);
@@ -322,4 +323,43 @@ function migrateIntakePriceToPurchase() {
       moved++;
     });
   Logger.log("仕入れ値に移した物件: " + moved + " 件");
+}
+
+/**
+ * 一度だけ実行: 取込時に「??.pdf」のように化けて保存された添付ファイル名を、
+ * 取込キューの attachments 列（元のファイル名）から直す。
+ */
+function repairAttachmentNames() {
+  const sh = queueSheet_();
+  const last = sh.getLastRow();
+  if (last < 2) return;
+  const rows = sh.getRange(2, 1, last - 1, HEADERS.length).getValues();
+  let fixed = 0;
+  rows.forEach((row) => {
+    const status = String(row[COL.status - 1]).trim();
+    const id = String(row[COL.appId - 1]).trim();
+    if (status !== "done" || !id) return;
+    const wanted = String(row[COL.attachments - 1] || "")
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter((s) => s && s !== "*");
+    if (wanted.length === 0) return;
+    let p;
+    try {
+      p = api_("get", { action: "get", id: id }).property;
+    } catch (e) {
+      return; // 削除済みの物件など
+    }
+    const broken = (p.attachments || []).filter((a) => /\?/.test(a.originalName || ""));
+    broken.forEach((a, i) => {
+      // 拡張子が同じで、順番が対応するファイル名を当てる
+      const ext = (a.filename.split(".").pop() || "").toLowerCase();
+      const candidates = wanted.filter((w) => (w.split(".").pop() || "").toLowerCase() === ext);
+      const name = candidates[i] || candidates[0];
+      if (!name) return;
+      api_("post", { action: "renameAttachment", id: id, attachmentId: a.id }, { originalName: name });
+      fixed++;
+    });
+  });
+  Logger.log("ファイル名を直した添付: " + fixed + " 件");
 }
