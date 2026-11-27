@@ -123,6 +123,60 @@ function api_(method, params, body) {
   return json || {};
 }
 
+// ---- 既存物件との重複チェック ----
+// 住所の表記ゆれ（全角半角・都道府県の有無・丁目/番/号とハイフン・漢数字・ツ/つ 等）を
+// そろえて比較する。番地まで入っている住所どうしが一致するか、物件名が一致すれば
+// 「既に登録済み」とみなす。丁目までしか無い住所だけでは判定しない（別物件の誤判定防止）。
+const KANJI_NUM_ = { 〇: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+
+function kanjiToNum_(s) {
+  // 「二十三」「十」「十五」程度までの漢数字を算用数字にする
+  return s.replace(/[〇一二三四五六七八九十]+/g, (m) => {
+    if (m.indexOf("十") < 0) return m.split("").map((c) => KANJI_NUM_[c]).join("");
+    const [a, b] = m.split("十");
+    return String((a ? KANJI_NUM_[a] : 1) * 10 + (b ? KANJI_NUM_[b] : 0));
+  });
+}
+
+function normAddress_(s) {
+  let t = String(s || "").normalize("NFKC");
+  t = t.replace(/\s/g, "").replace(/^(東京都|北海道|(?:京都|大阪)府|.{2,3}県)/, "");
+  t = t.replace(/[ツッ]/g, "つ").replace(/[ヶケ]/g, "が").replace(/[‐－―ー−]/g, "-");
+  t = kanjiToNum_(t);
+  t = t.replace(/丁目/g, "-").replace(/番地?/g, "-").replace(/号/g, "");
+  t = t.replace(/-+/g, "-").replace(/-$/, "");
+  return t;
+}
+
+function hasBlockNumber_(norm) {
+  // 「…町1-5-35」のように丁目の後ろに番地まである
+  return /\d+-\d+/.test(norm);
+}
+
+function normName_(s) {
+  return String(s || "")
+    .normalize("NFKC")
+    .replace(/[\s（）()「」【】・]/g, "")
+    .replace(/[ツッ]/g, "つ")
+    .replace(/[ヶケ]/g, "が");
+}
+
+function findExisting_(existing, property) {
+  const addr = normAddress_(property.residentialAddress);
+  const name = normName_(property.name);
+  // 区分マンション（号室あり）は同じ建物の別住戸と住所が同じになるため、物件名だけで判定する
+  const isUnit = (s) => /号室|区分/.test(String(s || ""));
+  const unit = isUnit(property.name) || isUnit(property.propertyType);
+  for (const p of existing) {
+    const pAddr = normAddress_(p.residentialAddress || p.landNumber);
+    if (!unit && !isUnit(p.name) && !isUnit(p.propertyType) && addr && hasBlockNumber_(addr) && pAddr && (pAddr === addr || pAddr.indexOf(addr) === 0 || addr.indexOf(pAddr) === 0) && hasBlockNumber_(pAddr)) {
+      return p;
+    }
+    if (name && name.length >= 4 && normName_(p.name) === name) return p;
+  }
+  return null;
+}
+
 /** 10分おきに実行: pending の行をアプリに登録する */
 function processQueue() {
   const lock = LockService.getScriptLock();
@@ -132,6 +186,9 @@ function processQueue() {
     const last = sh.getLastRow();
     if (last < 2) return;
     const rows = sh.getRange(2, 1, last - 1, HEADERS.length).getValues();
+    if (!rows.some((r) => String(r[COL.status - 1]).trim() === "pending")) return;
+    // 既存物件（手入力分・取込済み分とも）を1回だけ取得して重複チェックに使う
+    const existing = (api_("get", { action: "list" }).properties || []).slice();
     const started = Date.now();
 
     for (let i = 0; i < rows.length; i++) {
@@ -140,8 +197,8 @@ function processQueue() {
       if (String(row[COL.status - 1]).trim() !== "pending") continue;
       const rowNo = i + 2;
       try {
-        const result = registerRow_(row);
-        sh.getRange(rowNo, COL.status).setValue(result.duplicate ? "duplicate" : "done");
+        const result = registerRow_(row, existing);
+        sh.getRange(rowNo, COL.status).setValue(result.exists ? "exists" : result.duplicate ? "duplicate" : "done");
         sh.getRange(rowNo, COL.appId).setValue(result.id);
         sh.getRange(rowNo, COL.error).setValue(result.warnings.join(" / "));
       } catch (e) {
@@ -156,7 +213,7 @@ function processQueue() {
   }
 }
 
-function registerRow_(row) {
+function registerRow_(row, existing) {
   const key = String(row[COL.key - 1]).trim();
   const messageId = String(row[COL.messageId - 1]).trim();
   if (!key) throw new Error("key が空です");
@@ -166,6 +223,17 @@ function registerRow_(row) {
     property = JSON.parse(String(row[COL.propertyJson - 1]));
   } catch (e) {
     throw new Error("propertyJson が正しいJSONではありません: " + e.message);
+  }
+
+  // 既にアプリにある物件（住所の番地まで一致、または物件名が一致）は登録しない。
+  // 同じメールの再実行（source.key 一致）は api.php 側で duplicate として扱う。
+  const hit = existing ? findExisting_(existing, property) : null;
+  if (hit) {
+    return {
+      id: hit.id,
+      exists: true,
+      warnings: ["登録済みの物件と重複のためスキップ: " + (hit.name || hit.residentialAddress || hit.id)],
+    };
   }
 
   // 取込の印（アプリ側で「要確認」一覧に出す）と、重複防止キーを必ず付ける
@@ -180,6 +248,14 @@ function registerRow_(row) {
   const created = api_("post", { action: "create" }, property);
   const id = created.property && created.property.id;
   if (!id) throw new Error("登録結果に物件IDがありません");
+  // 同じ実行内で、同じ物件が別のメールから来た場合も重複として扱えるようにする
+  if (existing && !created.duplicate) {
+    existing.push({
+      id: id,
+      name: property.name,
+      residentialAddress: property.residentialAddress,
+    });
+  }
   const warnings = [];
   if (created.duplicate) {
     return { id: id, duplicate: true, warnings: ["登録済みのためスキップ"] };

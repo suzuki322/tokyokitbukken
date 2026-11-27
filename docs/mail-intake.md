@@ -36,7 +36,7 @@ api.php に intakeStatus = "pending"（要確認）で新規登録 ＋ 元メー
 | subject | 件名 |
 | propertyJson | アプリの物件データ（下記） |
 | attachments | 添付するファイル名（改行区切り）。その物件のPDF・画像だけ。空欄なら添付なし |
-| status | `pending` で書く。GASが `done` / `duplicate` / `error` に更新 |
+| status | `pending` で書く。GASが `done` / `duplicate`（同じメールの再実行）/ `exists`（アプリに登録済みの物件と重複）/ `error` に更新 |
 | appPropertyId / processedAt / error | GASが書き戻す |
 
 ## propertyJson の書き方（抽出ルール）
@@ -70,6 +70,12 @@ api.php に intakeStatus = "pending"（要確認）で新規登録 ＋ 元メー
 | source | `{ "from": "tanto@example.co.jp", "fromName": "株式会社〇〇 担当〇〇", "subject": "…", "receivedAt": "2026-01-01T00:00:00Z", "url": "Gmailの viewUrl", "note": "一覧メール3件中1件目" }` |
 
 `intakeStatus` と `source.key` / `source.messageId` は GAS が付けるので書かなくてよい。
+
+## 既存物件との重複
+
+GASは登録前にアプリの物件一覧を取得し、住所（番地まで）または物件名が一致する物件があれば
+登録せず `exists` にする（表記ゆれ：全角半角・都道府県の有無・丁目/番/号・漢数字・ツ/つ 等はそろえて比較）。
+区分マンション（号室あり）は同じ建物の別住戸があるため物件名だけで判定する。
 
 ## 対象・対象外の判断
 
