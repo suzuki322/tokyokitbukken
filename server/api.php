@@ -99,6 +99,11 @@ function summarize(array $p): array {
         "price" => $p["price"] ?? "",
         "status" => $p["status"] ?? "",
         "propertyType" => $p["propertyType"] ?? "",
+        // 一覧で仕入れ値・坪単価・一種単価を計算するための項目
+        "purchasePrice" => $p["purchasePrice"] ?? "",
+        "landAreaSurveyed" => $p["landAreaSurveyed"] ?? "",
+        "landAreaPublic" => $p["landAreaPublic"] ?? "",
+        "floorAreaRatio" => $p["floorAreaRatio"] ?? "",
         // メール自動取込: "pending"（要確認）／"confirmed"（確認済み）／""（手入力）
         "intakeStatus" => $p["intakeStatus"] ?? "",
         "sourceFrom" => $p["source"]["fromName"] ?? ($p["source"]["from"] ?? ""),
