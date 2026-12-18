@@ -14,6 +14,22 @@ function matches(filter, p) {
   return true;
 }
 
+// ---- 物件種別のカテゴリ分け ----
+// 一覧をカテゴリで切り替えるための分類。どれにも当てはまらない種別は「その他」にまとめる（種別は一覧の「種別」列に表示）。
+const CATS = [
+  { key: "land", label: "土地", types: ["土地"] },
+  { key: "house", label: "戸建て", types: ["戸建て"] },
+  { key: "apt", label: "一棟アパート", types: ["一棟アパート"] },
+  { key: "mansion", label: "一棟マンション", types: ["一棟マンション", "一棟店舗付マンション"] },
+  { key: "bldg", label: "一棟ビル", types: ["一棟ビル", "中古ビル", "新築ビル"] },
+  { key: "kubun", label: "区分マンション", types: ["区分マンション"] },
+];
+
+function catOf(p) {
+  const c = CATS.find((x) => x.types.includes((p.propertyType || "").trim()));
+  return c ? c.key : "other";
+}
+
 // ---- 一覧の「仕入れ値・坪単価・一種単価」 ----
 // 仕入れ値（自由記述）が「3億円」「54,700万円」のように金額で始まる場合だけ円に直す。
 // 「売出15億円中盤」「坪150,000円」など、先頭が金額でないものは誤読を避けるため計算しない。
@@ -70,6 +86,7 @@ export default function PropertyList({ properties, loading, onNew, onOpen, onEdi
   const pendingCount = properties.filter((p) => p.intakeStatus === "pending").length;
   // 未選択のうちは、確認待ちがあれば「要確認」を、なければ「すべて」を表示する
   const [chosen, setFilter] = useState(null);
+  const [cat, setCat] = useState("all");
   const filter = chosen ?? (pendingCount > 0 ? "pending" : "all");
 
   if (loading) return <p>読み込み中...</p>;
@@ -85,7 +102,11 @@ export default function PropertyList({ properties, loading, onNew, onOpen, onEdi
     );
   }
 
-  const shown = properties.filter((p) => matches(filter, p));
+  const base = properties.filter((p) => matches(filter, p));
+  const catCounts = { all: base.length, other: 0 };
+  CATS.forEach((c) => { catCounts[c.key] = 0; });
+  base.forEach((p) => { catCounts[catOf(p)] += 1; });
+  const shown = cat === "all" ? base : base.filter((p) => catOf(p) === cat);
 
   return (
     <div>
@@ -108,6 +129,19 @@ export default function PropertyList({ properties, loading, onNew, onOpen, onEdi
         ))}
       </div>
 
+      <div className="list-filters">
+        {[{ key: "all", label: "全カテゴリ" }, ...CATS, { key: "other", label: "その他" }].map((c) => (
+          <button
+            key={c.key}
+            className={"filter-chip" + (cat === c.key ? " active" : "")}
+            onClick={() => setCat(c.key)}
+          >
+            {c.label}
+            <span className="count">{catCounts[c.key]}</span>
+          </button>
+        ))}
+      </div>
+
       {shown.length === 0 ? (
         <p style={{ color: "var(--muted)" }}>
           {filter === "pending" ? "確認待ちの物件はありません。" : "該当する物件はありません。"}
@@ -117,6 +151,7 @@ export default function PropertyList({ properties, loading, onNew, onOpen, onEdi
           <thead>
             <tr>
               <th>物件名</th>
+              <th>種別</th>
               <th>所在</th>
               <th>価格</th>
               <th>仕入れ値</th>
@@ -140,6 +175,7 @@ export default function PropertyList({ properties, loading, onNew, onOpen, onEdi
                     </div>
                   )}
                 </td>
+                <td style={{ fontSize: 12 }}>{p.propertyType || "-"}</td>
                 <td>{p.landNumber || p.residentialAddress || "-"}</td>
                 <td>{p.price || "-"}</td>
                 <td style={{ maxWidth: 220, fontSize: 12 }}>{p.purchasePrice || "-"}</td>
